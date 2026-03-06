@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { Categorie } from '@/types';
@@ -21,11 +21,9 @@ export default function CategoriesPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['categories', page, search],
+    queryKey: ['categories'],
     queryFn: async () => {
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
-      if (search) params.set('search', search);
-      return (await api.get(`/categories?${params}`)).data;
+      return (await api.get('/categories')).data;
     },
   });
 
@@ -40,14 +38,28 @@ export default function CategoriesPage() {
   });
 
   const categories: Categorie[] = data?.data || [];
-  const meta = data?.meta;
+  const filteredCategories = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    if (!needle) return categories;
+    return categories.filter((c) =>
+      c.nom.toLowerCase().includes(needle) ||
+      (c.description || '').toLowerCase().includes(needle)
+    );
+  }, [categories, search]);
+
+  const limit = 20;
+  const total = filteredCategories.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = (safePage - 1) * limit;
+  const pagedCategories = filteredCategories.slice(pageStart, pageStart + limit);
 
   return (
     <div className="space-y-5 animate-fade-in">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold font-display">Catégories</h1>
-          <p className="text-sm text-gray-500">{meta?.total || 0} catégories enregistrées</p>
+          <p className="text-sm text-gray-500">{total} catégories enregistrées</p>
         </div>
         {canManage && (
           <Button icon={<Plus className="h-4 w-4" />} onClick={() => setModal({ open: true })}>
@@ -75,7 +87,7 @@ export default function CategoriesPage() {
         headers={['Catégorie', 'Description', 'Produits', 'Créée le', 'Actions']}
         loading={isLoading}
       >
-        {categories.length === 0 && !isLoading ? (
+        {pagedCategories.length === 0 && !isLoading ? (
           <tr>
             <td colSpan={5}>
               <EmptyState
@@ -87,7 +99,7 @@ export default function CategoriesPage() {
             </td>
           </tr>
         ) : (
-          categories.map((c) => (
+          pagedCategories.map((c) => (
             <tr key={c.id} className="table-row-hover">
               <td className="px-4 py-3.5">
                 <div className="flex items-center gap-3">
@@ -146,7 +158,7 @@ export default function CategoriesPage() {
         )}
       </Table>
 
-      {meta && <Pagination page={page} totalPages={meta.totalPages} onChange={setPage} />}
+      {totalPages > 1 && <Pagination page={safePage} totalPages={totalPages} onChange={setPage} />}
 
       {/* Modal ajout/édition */}
       {canManage && (

@@ -1,12 +1,13 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import api from '@/lib/api';
+import api, { exportClients } from '@/lib/api';
 import { Client, TypeClient } from '@/types';
 import { Table, Button, Input, Select, Modal, Card, Badge, EmptyState, Pagination } from '@/components/ui';
 import { formatDate, cn } from '@/lib/utils';
 import { Plus, Search, Edit3, Users, Phone, Mail, MapPin } from 'lucide-react';
 import { toast } from '@/components/ui/Toaster';
+import { ExportButton } from '@/components/ui/ExportButton';
 
 const TYPE_COLORS: Record<TypeClient, string> = {
   PARTICULIER: 'bg-blue-50 text-blue-700',
@@ -32,6 +33,20 @@ export default function ClientsPage() {
   const clients: Client[] = data?.data || [];
   const meta = data?.meta;
 
+  const handleExport = async (format: 'excel' | 'csv') => {
+    const blob = await exportClients(format);
+    const ext = format === 'excel' ? 'xlsx' : 'csv';
+    const url = window.URL.createObjectURL(new Blob([blob]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `clients.${ext}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+    toast.success(`Export ${format.toUpperCase()} généré`);
+  };
+
   return (
     <div className="space-y-5 animate-fade-in">
       <div className="flex items-center justify-between">
@@ -39,7 +54,10 @@ export default function ClientsPage() {
           <h1 className="text-2xl font-bold font-display">Clients</h1>
           <p className="text-sm text-gray-500">{meta?.total || 0} clients enregistrés</p>
         </div>
-        <Button icon={<Plus className="h-4 w-4" />} onClick={() => setModal({ open: true })}>Nouveau client</Button>
+        <div className="flex items-center gap-2">
+          <ExportButton onExport={handleExport} />
+          <Button icon={<Plus className="h-4 w-4" />} onClick={() => setModal({ open: true })}>Nouveau client</Button>
+        </div>
       </div>
 
       <Card className="p-4">

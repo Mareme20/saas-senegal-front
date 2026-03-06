@@ -1,13 +1,15 @@
 'use client';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import api from '@/lib/api';
+import api, { exportGrandLivre } from '@/lib/api';
 import { EcritureComptable, Balance, CompteResultat } from '@/types';
 import { Table, Card, Input, Select } from '@/components/ui';
 import { formatMontant, formatDate, cn } from '@/lib/utils';
 import { BookOpen, Scale, TrendingUp, TrendingDown } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
 import { canViewComptabilite } from '@/lib/permissions';
+import { ExportButton } from '@/components/ui/ExportButton';
+import { toast } from '@/components/ui/Toaster';
 
 type ActiveTab = 'grand-livre' | 'balance' | 'compte-resultat';
 
@@ -53,6 +55,20 @@ export default function ComptabilitePage() {
     { id: 'compte-resultat', label: 'Compte de résultat', icon: TrendingUp },
   ];
 
+  const handleExport = async (format: 'excel' | 'csv') => {
+    const blob = await exportGrandLivre(format, Number(exercice));
+    const ext = format === 'excel' ? 'xlsx' : 'csv';
+    const url = window.URL.createObjectURL(new Blob([blob]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `grand-livre-${exercice}.${ext}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+    toast.success(`Export ${format.toUpperCase()} généré`);
+  };
+
   if (!canView) {
     return (
       <Card className="p-6">
@@ -66,9 +82,12 @@ export default function ComptabilitePage() {
 
   return (
     <div className="space-y-5 animate-fade-in">
-      <div>
-        <h1 className="text-2xl font-bold font-display">Comptabilité SYSCOHADA</h1>
-        <p className="text-sm text-gray-500">Plan comptable OHADA — Exercice {exercice}</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold font-display">Comptabilité SYSCOHADA</h1>
+          <p className="text-sm text-gray-500">Plan comptable OHADA — Exercice {exercice}</p>
+        </div>
+        <ExportButton onExport={handleExport} label="Exporter GL" />
       </div>
 
       {/* Tabs */}

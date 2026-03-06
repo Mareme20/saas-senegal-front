@@ -3,24 +3,20 @@ import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { Paiement, Facture } from '@/types';
-import { Table, Button, Input, Modal, Badge, EmptyState, Pagination } from '@/components/ui';
+import { Table, Button, Input, Modal, Badge, EmptyState } from '@/components/ui';
 import { formatMontant, formatDate, METHODE_LABELS, METHODE_ICONS, cn } from '@/lib/utils';
 import { Plus, Zap, CreditCard, Search, Check } from 'lucide-react';
 import { toast } from '@/components/ui/Toaster';
 
 export default function PaiementsPage() {
   const qc = useQueryClient();
-  const [page, setPage] = useState(1);
   const [modal, setModal] = useState(false);
   const [waveModal, setWaveModal] = useState(false);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['paiements', page],
-    queryFn: async () => (await api.get(`/paiements?page=${page}&limit=20`)).data,
+  const { data: paiements = [], isLoading } = useQuery<Paiement[]>({
+    queryKey: ['paiements'],
+    queryFn: async () => (await api.get('/paiements?limit=100')).data.data,
   });
-
-  const paiements: Paiement[] = data?.data || [];
-  const meta = data?.meta;
 
   const statsBadge: Record<string, string> = {
     EN_ATTENTE: 'bg-amber-50 text-amber-700',
@@ -34,7 +30,7 @@ export default function PaiementsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold font-display">Paiements</h1>
-          <p className="text-sm text-gray-500">{meta?.total || 0} transactions enregistrées</p>
+          <p className="text-sm text-gray-500">{paiements.length} transactions enregistrées</p>
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" icon={<Zap className="h-4 w-4" />} onClick={() => setWaveModal(true)}>
@@ -75,8 +71,6 @@ export default function PaiementsPage() {
         )}
       </Table>
 
-      {meta && <Pagination page={page} totalPages={meta.totalPages} onChange={setPage} />}
-
       {modal && <PaiementModal onClose={() => setModal(false)} onSuccess={() => { qc.invalidateQueries({ queryKey: ['paiements'] }); setModal(false); }} />}
       {waveModal && <WaveLinkModal onClose={() => setWaveModal(false)} />}
     </div>
@@ -91,7 +85,7 @@ function FactureSearchSelect({ value, onChange, label }: { value: string, onChan
   const { data: factures = [] } = useQuery<Facture[]>({
     queryKey: ['factures-impayees-search'],
     queryFn: async () => {
-        const res = await api.get('/factures'); 
+        const res = await api.get('/factures?limit=100');
         return res.data.data || res.data || [];
     },
   });

@@ -27,7 +27,7 @@ export const metadata: Metadata = {
     template: '%s | SaaS PME Sénégal',
   },
   description: 'Plateforme de gestion tout-en-un pour les PME/TPE sénégalaises',
-  icons: { icon: '/favicon.ico' },
+  icons: { icon: '/favicon.svg' },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

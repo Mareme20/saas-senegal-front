@@ -138,8 +138,18 @@ function UtilisateurModal({ open, utilisateur, onClose, onSuccess }: {
     e.preventDefault();
     setLoading(true);
     try {
-      if (isEdit) { await api.put(`/utilisateurs/${utilisateur!.id}`, form); toast.success('Mis à jour'); }
-      else { await api.post('/utilisateurs', form); toast.success('Membre ajouté'); }
+      if (isEdit) {
+        await api.put(`/utilisateurs/${utilisateur!.id}`, {
+          prenom: form.prenom,
+          nom: form.nom,
+          telephone: form.telephone || undefined,
+          role: form.role,
+        });
+        toast.success('Mis à jour');
+      } else {
+        await api.post('/utilisateurs', form);
+        toast.success('Membre ajouté');
+      }
       onSuccess();
     } catch (err: any) { toast.error(err?.response?.data?.message || 'Erreur'); }
     finally { setLoading(false); }

@@ -1,18 +1,20 @@
 'use client';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import api from '@/lib/api';
+import api, { exportFactures, signerFacture, transformerFacture } from '@/lib/api';
 import { Facture, Client, Produit, StatutFacture, TypeFacture, LigneFacture } from '@/types';
 import { Table, Button, Input, Select, Modal, Card, Badge, EmptyState, Pagination } from '@/components/ui';
 import {
   formatMontant, formatDate, STATUT_FACTURE_LABELS, STATUT_FACTURE_COLORS,
   TYPE_FACTURE_LABELS, cn
 } from '@/lib/utils';
-import { Plus, Search, Eye, Download, Send, Trash2, FileText, X, MessageSquare } from 'lucide-react';
+import { Plus, Search, Eye, Download, Send, Trash2, FileText, X, MessageSquare, PenTool, Repeat } from 'lucide-react';
 import { toast } from '@/components/ui/Toaster';
 import Link from 'next/link';
 import { useAuthStore } from '@/store/auth.store';
 import { canSendFactureNotification } from '@/lib/permissions';
+import { ExportButton } from '@/components/ui/ExportButton';
+import { SignatureModal } from '@/components/ui/SignatureModal';
 
 const clientFullName = (client?: { prenom?: string; nom?: string }) =>
   [client?.prenom?.trim(), client?.nom?.trim()].filter(Boolean).join(' ') || 'Non défini';
@@ -38,6 +40,20 @@ export default function FacturesPage() {
 
   const factures: Facture[] = data?.data || [];
   const meta = data?.meta;
+
+  const handleExport = async (format: 'excel' | 'csv') => {
+    const blob = await exportFactures(format);
+    const ext = format === 'excel' ? 'xlsx' : 'csv';
+    const url = window.URL.createObjectURL(new Blob([blob]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `factures.${ext}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+    toast.success(`Export ${format.toUpperCase()} généré`);
+  };
 
   const sendWhatsApp = async (factureId: string) => {
     try {
@@ -76,9 +92,12 @@ export default function FacturesPage() {
           <h1 className="text-2xl font-bold font-display">Facturation</h1>
           <p className="text-sm text-gray-500">{meta?.total || 0} documents</p>
         </div>
-        <Button icon={<Plus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>
-          Nouvelle facture
-        </Button>
+        <div className="flex items-center gap-2">
+          <ExportButton onExport={handleExport} />
+          <Button icon={<Plus className="h-4 w-4" />} onClick={() => setCreateOpen(true)}>
+            Nouvelle facture
+          </Button>
+        </div>
       </div>
 
       {/* Filtres */}
@@ -367,6 +386,8 @@ function FactureCreateModal({ open, onClose, onSuccess }: {
 // ── Modal détail facture ──────────────────────────────────────
 function FactureDetailModal({ factureId, onClose }: { factureId: string; onClose: () => void }) {
   const qc = useQueryClient();
+  const [signatureOpen, setSignatureOpen] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
   const { data: facture, isLoading } = useQuery<Facture>({
     queryKey: ['facture', factureId],
     queryFn: async () => (await api.get(`/factures/${factureId}`)).data.data,
@@ -379,6 +400,28 @@ function FactureDetailModal({ factureId, onClose }: { factureId: string; onClose
       qc.invalidateQueries({ queryKey: ['factures'] });
       toast.success('Statut mis à jour');
     } catch { toast.error('Erreur'); }
+  };
+
+  const handleSign = async (signature: string) => {
+    await signerFacture(factureId, signature);
+    qc.invalidateQueries({ queryKey: ['facture', factureId] });
+    qc.invalidateQueries({ queryKey: ['factures'] });
+    toast.success('Document signé');
+  };
+
+  const handleTransform = async (type: 'FACTURE' | 'BON_COMMANDE') => {
+    setActionLoading(true);
+    try {
+      await transformerFacture(factureId, type);
+      qc.invalidateQueries({ queryKey: ['facture', factureId] });
+      qc.invalidateQueries({ queryKey: ['factures'] });
+      toast.success(type === 'FACTURE' ? 'Devis transformé en facture' : 'Devis transformé en bon de commande');
+      onClose();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Erreur transformation');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   if (!facture) return null;
@@ -430,6 +473,16 @@ function FactureDetailModal({ factureId, onClose }: { factureId: string; onClose
 
           {/* Actions */}
           <div className="flex flex-wrap gap-2 pt-2 border-t">
+            {facture.type === 'DEVIS' && (
+              <>
+                <Button size="sm" loading={actionLoading} icon={<Repeat className="h-4 w-4" />} onClick={() => handleTransform('FACTURE')}>
+                  Transformer en facture
+                </Button>
+                <Button size="sm" loading={actionLoading} variant="secondary" onClick={() => handleTransform('BON_COMMANDE')}>
+                  En bon de commande
+                </Button>
+              </>
+            )}
             {facture.statut === 'BROUILLON' && (
               <Button size="sm" onClick={() => changerStatut('ENVOYEE')} icon={<Send className="h-4 w-4" />}>Marquer envoyée</Button>
             )}
@@ -439,6 +492,9 @@ function FactureDetailModal({ factureId, onClose }: { factureId: string; onClose
             {facture.statut !== 'ANNULEE' && (
               <Button size="sm" variant="secondary" onClick={() => changerStatut('ANNULEE')}>Annuler</Button>
             )}
+            <Button size="sm" variant="secondary" icon={<PenTool className="h-4 w-4" />} onClick={() => setSignatureOpen(true)}>
+              Signer
+            </Button>
             <Button size="sm" variant="secondary" icon={<Download className="h-4 w-4" />}
               onClick={async () => {
                 try {
@@ -458,6 +514,7 @@ function FactureDetailModal({ factureId, onClose }: { factureId: string; onClose
               PDF
             </Button>
           </div>
+          <SignatureModal isOpen={signatureOpen} onClose={() => setSignatureOpen(false)} onSign={handleSign} />
         </div>
       )}
     </Modal>
